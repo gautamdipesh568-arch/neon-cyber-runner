@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Cyber Runner Pro</title>
+    <style>
+        body { margin: 0; background: #050505; color: white; font-family: sans-serif; overflow: hidden; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 10px; pointer-events: none; }
+        .stat { font-size: 20px; font-weight: bold; color: #00f2ff; text-shadow: 0 0 10px #00f2ff; }
+        #menu, #shop { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }
+        button { background: #00f2ff; border: none; padding: 15px 40px; font-size: 20px; font-weight: bold; border-radius: 5px; cursor: pointer; margin: 10px; }
+        .shop-item { border: 2px solid #333; padding: 10px; margin: 5px; width: 200px; display: flex; justify-content: space-between; align-items: center; }
+        .locked { filter: grayscale(1); opacity: 0.5; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="stat">Score: <span id="score">0</span></div>
+        <div class="stat">Coins: <span id="coins">0</span></div>
+    </div>
+
+    <div id="menu">
+        <h1 style="color:#00f2ff; font-size: 40px;">NEON RUNNER</h1>
+        <button onclick="startGame()">START GAME</button>
+        <button onclick="toggleShop()" style="background:#ff00ff">SKINS SHOP</button>
+    </div>
+
+    <div id="shop" style="display:none">
+        <h2>Unlock Skins</h2>
+        <div class="shop-item"><span>Cyan (Basic)</span> <span>Equipped</span></div>
+        <div id="skin1" class="shop-item"><span>Pink Glow</span> <button onclick="buySkin(1, 50)" style="padding:5px 10px; font-size:14px">50 Coins</button></div>
+        <div id="skin2" class="shop-item"><span>Gold Mode</span> <button onclick="buySkin(2, 150)" style="padding:5px 10px; font-size:14px">150 Coins</button></div>
+        <button onclick="toggleShop()" style="background:#555">BACK</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let score = 0, coins = parseInt(localStorage.getItem('runner_coins')) || 0;
+    let gameActive = false, player, obstacles = [], particles = [], frame = 0;
+    let playerColor = '#00f2ff';
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.onresize = resize;
+    resize();
+
+    class Player {
+        constructor() {
+            this.x = 50; this.y = canvas.height - 100;
+            this.w = 40; this.h = 40;
+            this.dy = 0; this.jumpForce = -15;
+            this.gravity = 0.8; this.grounded = false;
+        }
+        update() {
+            if (this.y + this.h < canvas.height - 50) {
+                this.dy += this.gravity;
+                this.grounded = false;
+            } else {
+                this.dy = 0; this.grounded = true;
+                this.y = canvas.height - 90;
+            }
+            this.y += this.dy;
+        }
+        draw() {
+            ctx.shadowBlur = 15; ctx.shadowColor = playerColor;
+            ctx.fillStyle = playerColor;
+            ctx.fillRect(this.x, this.y, this.w, this.h);
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Obstacle {
+        constructor() {
+            this.w = 30 + Math.random() * 40;
+            this.h = 40 + Math.random() * 50;
+            this.x = canvas.width;
+            this.y = canvas.height - 50 - this.h;
+            this.speed = 6 + (score / 500);
+        }
+        update() { this.x -= this.speed; }
+        draw() {
+            ctx.fillStyle = '#ff0055';
+            ctx.shadowBlur = 10; ctx.shadowColor = '#ff0055';
+            ctx.fillRect(this.x, this.y, this.w, this.h);
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function startGame() {
+        score = 0; obstacles = []; gameActive = true;
+        player = new Player();
+        document.getElementById('menu').style.display = 'none';
+        loop();
+    }
+
+    function loop() {
+        if (!gameActive) return;
+        ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Draw Ground
+        ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, canvas.height-50); ctx.lineTo(canvas.width, canvas.height-50); ctx.stroke();
+
+        player.update(); player.draw();
+
+        if (frame % 100 === 0) obstacles.push(new Obstacle());
+        
+        obstacles.forEach((obs, i) => {
+            obs.update(); obs.draw();
+            // Collision
+            if (player.x < obs.x + obs.w && player.x + player.w > obs.x &&
+                player.y < obs.y + obs.h && player.y + player.h > obs.y) {
+                gameOver();
+            }
+            if (obs.x + obs.w < 0) {
+                obstacles.splice(i, 1);
+                score += 10;
+                if (score % 50 === 0) { coins++; localStorage.setItem('runner_coins', coins); }
+            }
+        });
+
+        document.getElementById('score').innerText = score;
+        document.getElementById('coins').innerText = coins;
+        frame++;
+        requestAnimationFrame(loop);
+    }
+
+    function gameOver() {
+        gameActive = false;
+        document.getElementById('menu').style.display = 'flex';
+        document.querySelector('h1').innerText = "GAME OVER";
+    }
+
+    window.addEventListener('touchstart', () => { if (player.grounded) player.dy = player.jumpForce; });
+    window.addEventListener('keydown', (e) => { if (e.code === 'Space' && player.grounded) player.dy = player.jumpForce; });
+
+    function toggleShop() {
+        const s = document.getElementById('shop');
+        s.style.display = s.style.display === 'none' ? 'flex' : 'none';
+    }
+
+    function buySkin(id, cost) {
+        if (coins >= cost) {
+            coins -= cost;
+            localStorage.setItem('runner_coins', coins);
+            playerColor = id === 1 ? '#ff00ff' : '#ffcf00';
+            alert("Skin Equipped!");
+            toggleShop();
+        } else {
+            alert("Not enough coins! Keep running.");
+        }
+    }
+</script>
+</body>
+</html>
